@@ -122,6 +122,7 @@ textarea:focus{outline:none;border-color:var(--c)}
 .res .pc{font:600 1.4rem Fredoka,sans-serif;color:var(--ok)}
 .res h3{margin-top:18px;color:var(--blue)}
 .res .txt{white-space:pre-line;background:#f6f8ff;border-radius:14px;padding:10px 14px;margin-top:6px;text-align:left}
+.res .okmsg{color:var(--ok);font-weight:800;margin-top:14px;font-size:1.05rem}
 .res .warn{color:#c92a2a;font-weight:800;margin-top:14px}
 .acts{margin-top:8px}.acts button,.acts .mail{display:inline-block;margin:6px;font:700 1rem Nunito,sans-serif;padding:8px 18px;border-radius:99px;border:2px solid var(--blue);background:#fff;color:var(--blue);text-decoration:none;cursor:pointer}.acts .mail{background:var(--blue);color:#fff}.acts button:disabled{opacity:1}
 
@@ -187,6 +188,7 @@ const SEC=[
   ['Reading','📖',[10],'#2f9e44','#e6f7e9'],
   ['Writing','✍️',[11],'#d6336c','#ffe8f1']
 ];
+const T0=Date.now();
 const nm=document.getElementById('nm'),cl=document.getElementById('cl'),app=document.getElementById('app');
 let ta,toastT;
 const toast=m=>{const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2200)};
@@ -360,20 +362,69 @@ function gradeAll(a){
 }
 const pctOf=(t,m)=>Math.round(t/m*100);
 
+const EXMAX={1:8,2:8,3:8,4:8,5:8,6:8,7:8,8:8,9:5,10:5};
+const EXNAME={1:'Vocabulary',2:'Vocabulary',3:'Vocabulary',4:'Vocabulary',5:'Grammar',6:'Grammar',7:'Grammar',8:'Grammar',9:'Listening',10:'Reading'};
+const EXTITLE={1:'Multiple choice',2:'Word groups',3:'Complete the words',4:'Text with word box',5:'One word in each gap',6:'Verb forms',7:'Questions & answers',8:'Text with word box',9:'Listening',10:'Reading'};
+const disp=(id,v)=>{const s=S[id];if(s&&s.opts&&v)return v+') '+(s.opts['ABC'.indexOf(v)]||'');return v===''||v==null?'—':v};
+const grade_=p=>p>=90?'Excellent':p>=75?'Very good':p>=60?'Good':p>=50?'Pass':'Needs more practice';
+const nowCairo=()=>new Date().toLocaleString('en-GB',{timeZone:'Africa/Cairo',dateStyle:'full',timeStyle:'short'});
+const minsTaken=()=>Math.max(1,Math.round((Date.now()-T0)/60000));
+const stem=r=>S[r.id]&&S[r.id].opts?String(r.q).split(' — ')[0]:r.q;
+const short=(s,n)=>{s=String(s||'');return s.length>n?s.slice(0,n-1)+'…':s};
+
+function wrongRows(g){return g.rows.filter(r=>!r.ok)}
+function wrongWords(g,a){const s2=(a['2']&&a['2'].v)||{};return Object.keys(g.sr).filter(w=>!g.sr[w]).map(w=>({w,chosen:s2[w]===''||s2[w]==null?'—':GROUPS[+s2[w]],right:(SORTKEY[w]||[]).map(i=>GROUPS[i]).join(' / ')}))}
+
 function reportHTML(name,cls,g,a,text){
-  const rows=g.rows.map(r=>`<tr style="background:${r.ok?'#d3f9d8':'#ffe3e3'}"><td>${r.id}</td><td>${esc(r.q)}</td><td>${esc(r.v)}</td><td>${r.ok?'✔':'✘'}</td><td>${esc(r.ans)}</td></tr>`).join('');
+  const pct=pctOf(g.total,g.max),wc=words(text);
+  const exs=[1,2,3,4,5,6,7,8,9,10];
+  const brk=exs.map(e=>{const s=g.sub[e]||0,m=EXMAX[e],p=Math.round(s/m*100),c=p>=75?'#2f9e44':p>=50?'#f08c00':'#e03131';
+    return `<tr><td>${EXNAME[e]}</td><td>Exercise ${e} – ${EXTITLE[e]}</td><td class="c"><b>${s}</b> / ${m}</td><td><div class="bar"><i style="width:${p}%;background:${c}"></i></div></td></tr>`}).join('');
+  const wr=wrongRows(g),ww=wrongWords(g,a);
+  const mistakes=wr.map(r=>`<tr><td>${r.id}</td><td>${esc(short(stem(r),130))}</td><td class="bad">${esc(disp(r.id,r.v))}</td><td class="good">${esc(S[r.id]&&S[r.id].opts?KEY[r.id]+') '+S[r.id].opts['ABC'.indexOf(KEY[r.id])]:r.ans)}</td></tr>`).join('')
+    +ww.map(x=>`<tr><td>2</td><td>Word group: <b>${esc(x.w)}</b></td><td class="bad">${esc(x.chosen)}</td><td class="good">${esc(x.right)}</td></tr>`).join('');
+  const all=g.rows.map(r=>`<tr class="${r.ok?'ok':'no'}"><td>${r.id}</td><td>${esc(short(stem(r),130))}</td><td>${esc(disp(r.id,r.v))}</td><td>${r.ok?'✔':'✘'}</td><td>${esc(S[r.id]&&S[r.id].opts?KEY[r.id]+') '+S[r.id].opts['ABC'.indexOf(KEY[r.id])]:r.ans)}</td></tr>`).join('');
   const s2=(a['2']&&a['2'].v)||{};
-  const wr=Object.keys(g.sr).map(w=>`<tr style="background:${g.sr[w]?'#d3f9d8':'#ffe3e3'}"><td>${esc(w)}</td><td>${s2[w]===''||s2[w]==null?'':esc(GROUPS[+s2[w]])}</td></tr>`).join('');
-  const sub=Object.entries(g.sub).sort((x,y)=>x[0]-y[0]).map(([e,s])=>`Ex ${e}: ${s}`).join(' | ');
-  return `<h2>${esc(name)} – ${esc(cls)}</h2><p><b>Score: ${g.total}/${g.max} (${pctOf(g.total,g.max)}%)</b> + Writing (to be marked by the teacher, 5 marks)<br>${sub}</p>
-<h3>Writing (${words(text)} words)</h3><blockquote>${esc(text)||'(empty)'}</blockquote>
-<h3>All answers</h3><table border="1" cellpadding="4" style="border-collapse:collapse;font-size:13px"><tr><th>Q</th><th>Question</th><th>Student's answer</th><th></th><th>Correct answer</th></tr>${rows}</table>
-<h3>Exercise 2 – each word and the group the student chose</h3><table border="1" cellpadding="4" style="border-collapse:collapse;font-size:13px">${wr}</table>
-<p style="color:#777">Created ${new Date().toLocaleString('en-GB')}</p>`;
+  const chips=Object.keys(g.sr).map(w=>`<span class="chip ${g.sr[w]?'ok':'no'}">${esc(w)} → ${s2[w]===''||s2[w]==null?'—':esc(GROUPS[+s2[w]])}</span>`).join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Result – ${esc(name)}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5fc;color:#1d2a44;font:15px/1.55 Arial,Helvetica,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:0 16px 40px}
+.hd{background:linear-gradient(135deg,#3b5bdb,#7048e8 55%,#e64980);color:#fff;padding:26px 24px;border-radius:0 0 22px 22px}
+.hd h1{margin:0;font-size:24px}.hd p{margin:4px 0 0;opacity:.92}
+.card{background:#fff;border-radius:16px;padding:18px 20px;margin-top:16px;box-shadow:0 2px 10px rgba(59,91,219,.12)}
+.card h2{margin:0 0 10px;font-size:18px;color:#3b5bdb}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.info div{background:#f6f8ff;border-radius:10px;padding:8px 12px}.info small{display:block;color:#5b6785;font-weight:700;font-size:12px;text-transform:uppercase}
+.score{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.big{font-size:46px;font-weight:700;color:#3b5bdb;line-height:1}.big small{font-size:22px;color:#5b6785}
+.pill{display:inline-block;padding:3px 14px;border-radius:99px;color:#fff;font-weight:700;background:${pct>=75?'#2f9e44':pct>=50?'#f08c00':'#e03131'}}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th{background:#3b5bdb;color:#fff;text-align:left;padding:7px 8px}td{padding:6px 8px;border-bottom:1px solid #e6e9f5;vertical-align:top}
+.c{text-align:center;white-space:nowrap}.bar{height:10px;background:#e6e9f5;border-radius:99px;overflow:hidden;min-width:120px}.bar i{display:block;height:100%;border-radius:99px}
+tr.ok td{background:#f1fbf3}tr.no td{background:#fff3f3}.bad{color:#c92a2a;font-weight:700}.good{color:#2b8a3e;font-weight:700}
+.chip{display:inline-block;margin:3px;padding:2px 10px;border-radius:99px;font-size:13px;border:1px solid}.chip.ok{background:#d3f9d8;border-color:#2f9e44}.chip.no{background:#ffe3e3;border-color:#e03131}
+blockquote{margin:0;background:#fffdf5;border-left:5px solid #f08c00;padding:12px 16px;border-radius:8px;white-space:pre-wrap;font-size:15px}
+.foot{text-align:center;color:#777;font-size:12px;margin-top:20px}
+</style></head><body><div class="wrap">
+<div class="hd"><h1>End-of-Year Test – Prepare Level 1</h1><p>Student result report</p></div>
+<div class="card"><div class="info">
+<div><small>Student</small><b>${esc(name)}</b></div><div><small>Class</small><b>${esc(cls)||'—'}</b></div>
+<div><small>Submitted</small>${esc(nowCairo())} (Cairo)</div><div><small>Time taken</small>${minsTaken()} min</div></div></div>
+<div class="card"><h2>Score</h2><div class="score"><div class="big">${g.total}<small> / ${g.max}</small></div><div><span class="pill">${pct}% · ${grade_(pct)}</span><div style="margin-top:6px;color:#5b6785">+ Writing: 5 marks to be marked by the teacher</div></div></div></div>
+<div class="card"><h2>Score by exercise</h2><table><tr><th>Section</th><th>Exercise</th><th>Marks</th><th></th></tr>${brk}</table></div>
+<div class="card"><h2>Mistakes to review (${wr.length+ww.length})</h2>${wr.length+ww.length?`<table><tr><th>Q</th><th>Question</th><th>Student's answer</th><th>Correct answer</th></tr>${mistakes}</table>`:'<p class="good">No mistakes – perfect!</p>'}</div>
+<div class="card"><h2>Writing – a shop I liked (${wc} words, target about 35)</h2><blockquote>${esc(text)||'(empty)'}</blockquote></div>
+<div class="card"><h2>All answers</h2><table><tr><th>Q</th><th>Question</th><th>Student's answer</th><th></th><th>Correct answer</th></tr>${all}</table>
+<h2 style="margin-top:16px">Exercise 2 – word groups</h2><div>${chips}</div></div>
+<div class="foot">Generated automatically by the End-of-Year Test page</div></div></body></html>`;
 }
-function reportText(name,cls,g,text){
-  return `End-of-Year Test – Prepare Level 1\nName: ${name}\nClass: ${cls}\nScore: ${g.total}/${g.max} (${pctOf(g.total,g.max)}%) + writing (5 marks, teacher marks it)\n`+
-    Object.entries(g.sub).sort((x,y)=>x[0]-y[0]).map(([e,s])=>`Ex ${e}: ${s}`).join(' | ')+`\n\nWriting (${words(text)} words):\n${text||'(empty)'}`;
+
+function reportText(name,cls,g,a,text){
+  const pct=pctOf(g.total,g.max),wr=wrongRows(g),ww=wrongWords(g,a);
+  const brk=['Vocabulary','Grammar','Listening','Reading'].map(sec=>sec+':  '+[1,2,3,4,5,6,7,8,9,10].filter(e=>EXNAME[e]===sec).map(e=>`Ex ${e}: ${g.sub[e]||0}/${EXMAX[e]}`).join('   ')).join('\n');
+  const mist=wr.map(r=>`• Ex ${r.id} — ${short(stem(r),90)}\n   Student: ${disp(r.id,r.v)}   |   Correct: ${S[r.id]&&S[r.id].opts?KEY[r.id]+') '+S[r.id].opts['ABC'.indexOf(KEY[r.id])]:r.ans}`)
+    .concat(ww.map(x=>`• Ex 2 — ${x.w}\n   Student: ${x.chosen}   |   Correct: ${x.right}`)).join('\n');
+  return `END-OF-YEAR TEST – PREPARE LEVEL 1\n\nStudent: ${name}\nClass: ${cls||'—'}\nSubmitted: ${nowCairo()} (Cairo)   |   Time taken: ${minsTaken()} min\n\nSCORE: ${g.total} / ${g.max}  (${pct}% – ${grade_(pct)})\n+ Writing: 5 marks (teacher marks it)\n\nBY EXERCISE\n${brk}\n\nMISTAKES TO REVIEW (${wr.length+ww.length})\n${mist||'None – perfect!'}\n\nWRITING (${words(text)} words)\n${text||'(empty)'}`;
 }
 function copyText(str){
   const done=()=>toast('Copied ✔ – now send it to your teacher');
@@ -414,7 +465,7 @@ async function submit(){
     else if(!String(v).replace(/\s/g,'')||v===s.blank)empty++;
   }
   if(empty&&!confirm('You have '+empty+' empty answer(s). Submit anyway?'))return;
-  go.disabled=true;go.textContent='Sending… marking your test';
+  go.disabled=true;go.textContent='Sending… please wait';
   const text=ta.value,cls_=cl.value.trim(),g=gradeAll(a);
   /* If the page is on a website that has the teacher's server, use it (AI marks the writing and the result is e-mailed). Otherwise everything works here on the page. */
   let srv=null;
@@ -423,34 +474,52 @@ async function submit(){
     try{const x=await fetch('/api/submit',{method:'POST',signal:ctl.signal,headers:{'content-type':'application/json'},body:JSON.stringify({name,cls:cls_,a,w:text})});if(x.ok){const j=await x.json();if(j&&typeof j.total==='number')srv=j}}catch(e){}
     clearTimeout(tm);
   }
+  const total=srv?srv.total:g.total,max=srv?srv.max:g.max,pct=srv?srv.pct:pctOf(g.total,g.max),w=srv&&srv.writing;
+  const txt=reportText(name,cls_,g,a,text);
+  const html=reportHTML(name,cls_,g,a,text);
+  const fname='result-'+name.replace(/[^\w؀-ۿ-]+/g,'_')+'.html',subject='Test result: '+name+' – '+total+'/'+max;
+  /* send the result to the teacher's e-mail automatically (the result file is attached) */
+  let sent=!!(srv&&srv.emailed);
+  if(!sent){
+    const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),25000);
+    try{
+      const fd=new FormData();
+      fd.append('_subject',subject);fd.append('_template','table');fd.append('_captcha','false');
+      const wr_=wrongRows(g),ww_=wrongWords(g,a);
+      fd.append('1_Student',name);fd.append('2_Class',cls_||'-');
+      fd.append('3_Submitted',nowCairo()+' (Cairo) – time taken '+minsTaken()+' min');
+      fd.append('4_Score',total+' / '+max+'  ('+pct+'% – '+grade_(pct)+')  + Writing 5 marks (teacher marks it)');
+      fd.append('5_By exercise',[1,2,3,4,5,6,7,8,9,10].map(e=>'Ex '+e+' ('+EXNAME[e]+'): '+(g.sub[e]||0)+'/'+EXMAX[e]).join('  |  '));
+      fd.append('6_Mistakes ('+(wr_.length+ww_.length)+')',txt.split('MISTAKES TO REVIEW')[1].split('\n\nWRITING')[0].replace(/^[^\n]*\n/,'')||'None – perfect!');
+      fd.append('7_Writing ('+words(text)+' words)',text||'(empty)');
+      fd.append('attachment',new File([html],fname,{type:'text/html'}));
+      const x=await fetch('https://formsubmit.co/ajax/'+TEACHER,{method:'POST',body:fd,headers:{Accept:'application/json'},signal:ctl.signal});
+      const j=await x.json();sent=x.ok&&(j.success===true||j.success==='true');
+    }catch(e){}
+    clearTimeout(tm);
+  }
   finished=true;reveal();
   document.querySelectorAll('input,select,textarea').forEach(x=>x.disabled=true);
   document.querySelectorAll('.ex button').forEach(x=>x.disabled=true);
-  const total=srv?srv.total:g.total,max=srv?srv.max:g.max,pct=srv?srv.pct:pctOf(g.total,g.max),w=srv&&srv.writing;
   const box=$('div',{className:'res'},$('div',{className:'big',textContent:'🎉 Well done, '+name+'!'}),$('div',{className:'n',textContent:total+' / '+max}),$('div',{className:'pc',textContent:pct+'%'}));
   if(w)box.append($('h3',{textContent:'Writing: '+w.score+' / 5'}),$('div',{className:'txt',textContent:w.comment}),$('h3',{textContent:'Corrected version'}),$('div',{className:'txt',textContent:w.corrected}));
   else box.append($('p',{className:'txt',textContent:'Your writing will be marked by your teacher (5 more marks).'}));
-  if(!(srv&&srv.emailed)){
-    const txt=reportText(name,cls_,g,text);
-    const html='<!doctype html><meta charset="utf-8"><title>Result – '+esc(name)+'</title><body style="font-family:Arial,sans-serif;max-width:900px;margin:20px auto">'+reportHTML(name,cls_,g,a,text);
-    const fname='result-'+name.replace(/[^\w؀-ۿ-]+/g,'_')+'.html',subject='Test result: '+name+' – '+total+'/'+max;
+  if(sent)box.append($('p',{className:'okmsg',textContent:'✔ Your result was sent to your teacher automatically.'}));
+  else{
     const download=()=>{const u=URL.createObjectURL(new Blob([html],{type:'text/html'}));const l=$('a',{href:u,download:fname});document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
     const sendMail=async()=>{
-      /* phones: share the result file itself (Gmail, WhatsApp, …) */
       try{
         const f=new File([html],fname,{type:'text/html'});
         if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:subject,text:txt.slice(0,800)});return}
       }catch(e){if(e&&e.name==='AbortError')return}
-      /* computers: save the file, then open the e-mail so the student only attaches it */
       download();toast('The result file was downloaded – attach it to the email');
       setTimeout(()=>{location.href='mailto:'+TEACHER+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(txt.slice(0,1200)+'\n\n(Please attach the downloaded file: '+fname+')')},900);
     };
-    const act=$('div',{className:'acts'},
-      $('p',{className:'warn',textContent:'Please send your result to your teacher:'}),
+    box.append($('div',{className:'acts'},
+      $('p',{className:'warn',textContent:'The result could not be sent automatically. Please send it to your teacher:'}),
       $('button',{type:'button',className:'mail',textContent:'✉️ Email the result file to my teacher',onclick:sendMail}),
       $('button',{type:'button',textContent:'⬇️ Download full result',onclick:download}),
-      $('button',{type:'button',textContent:'📋 Copy my result',onclick:()=>copyText(txt)}));
-    box.append(act);
+      $('button',{type:'button',textContent:'📋 Copy my result',onclick:()=>copyText(txt)})));
   }
   go.replaceWith(box);box.scrollIntoView({behavior:'smooth'});
 }
