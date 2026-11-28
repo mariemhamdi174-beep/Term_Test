@@ -429,17 +429,17 @@ function reportText(name,cls,g,a,text){
 /* e-mail clients ignore <style> blocks, so turn the report into inline-styled HTML */
 function emailBody(h){
   h=h.replace(/^[\s\S]*?<body>/i,'').replace(/<\/body>[\s\S]*$/i,'');
-  const td='padding:4px;border-bottom:1px solid #ddd;';
+  const td='';
   return h
    .replace(/<div class="hd">/g,'<div style="background:#3b5bdb;color:#fff;padding:18px 20px;border-radius:12px;margin-bottom:12px">')
    .replace(/<div class="card">/g,'<div style="background:#fff;border:1px solid #dde3f7;border-radius:12px;padding:14px 16px;margin:12px 0">')
    .replace(/<div class="wrap">/g,'<div style="max-width:800px;margin:0 auto;font-family:Arial,sans-serif;color:#1d2a44">')
    .replace(/<h1>/g,'<h1 style="margin:0;font-size:22px">').replace(/<h2( style="[^"]*")?>/g,'<h2 style="margin:0 0 8px;font-size:17px;color:#3b5bdb">')
-   .replace(/<table>/g,'<table style="width:100%;border-collapse:collapse;font-size:13px">')
-   .replace(/<th>/g,'<th style="background:#3b5bdb;color:#fff;text-align:left;padding:6px 8px">')
-   .replace(/<tr class="ok">/g,'<tr style="background:#f1fbf3">').replace(/<tr class="no">/g,'<tr style="background:#fff3f3">')
-   .replace(/<td class="bad">/g,'<td style="'+td+'color:#c92a2a;font-weight:bold">').replace(/<td class="good">/g,'<td style="'+td+'color:#2b8a3e;font-weight:bold">')
-   .replace(/<td class="c">/g,'<td style="'+td+'text-align:center;white-space:nowrap">').replace(/<td>/g,'<td style="'+td+'">')
+   .replace(/<table>/g,'<table width="100%" cellpadding="4" cellspacing="0" border="1" bordercolor="#dde3f7" style="border-collapse:collapse;font-size:13px">')
+   .replace(/<th>/g,'<th bgcolor="#3b5bdb" align="left" style="color:#fff">')
+   .replace(/<tr class="ok">/g,'<tr bgcolor="#f1fbf3">').replace(/<tr class="no">/g,'<tr bgcolor="#fff3f3">')
+   .replace(/<td class="bad">/g,'<td style="color:#c92a2a">').replace(/<td class="good">/g,'<td style="color:#2b8a3e">')
+   .replace(/<td class="c">/g,'<td align="center">')
    .replace(/<div class="bar">[\s\S]*?<\/i><\/div>/g,'')
    .replace(/<div class="big">/g,'<div style="font-size:40px;font-weight:bold;color:#3b5bdb">').replace(/<small>/g,'<small style="font-size:12px;color:#5b6785">')
    .replace(/<span class="pill">/g,'<span style="display:inline-block;padding:3px 12px;border-radius:99px;background:#3b5bdb;color:#fff;font-weight:bold">')
@@ -512,89 +512,22 @@ async function submit(){
   const total=srv?srv.total:g.total,max=srv?srv.max:g.max,pct=srv?srv.pct:pctOf(g.total,g.max),w=srv&&srv.writing;
   const subject='Test result: '+name+' – '+total+'/'+max;
   if(w){wbox.replaceChildren($('h3',{textContent:'Writing: '+w.score+' / 5'}),$('div',{className:'txt',textContent:w.comment}),$('h3',{textContent:'Corrected version'}),$('div',{className:'txt',textContent:w.corrected}))}
+  const errs=[];const dbg=m=>{errs.push(m);console.error(m)};
   let sent=!!(srv&&srv.emailed);
   const wr_=wrongRows(g),ww_=wrongWords(g,a);
-  /* PDF report (made in the browser) e-mailed through FormSubmit as an attachment */
-  async function makePDF(){
-    if(!window.html2pdf){await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';sc.onload=ok;sc.onerror=no;document.head.append(sc);setTimeout(no,15000)})}
-    const fr=document.createElement('iframe');fr.style.cssText='position:fixed;left:-9999px;top:0;width:820px;height:1200px;border:0';document.body.append(fr);
-    fr.contentDocument.open();fr.contentDocument.write(html);fr.contentDocument.close();
-    await new Promise(r=>setTimeout(r,800));
-    try{
-      return await html2pdf().set({margin:[8,8,8,8],filename:fname.replace(/\.html$/,'.pdf'),image:{type:'jpeg',quality:.92},html2canvas:{scale:1.5,useCORS:true,windowWidth:820},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','h2']}}).from(fr.contentDocument.body).outputPdf('blob');
-    }finally{fr.remove()}
-  }
-  if(!sent){
-    try{
-      const pdf=await makePDF();
-      const fd=new FormData();
-      fd.append('_subject',subject);fd.append('_template','table');fd.append('_captcha','false');
-      fd.append('1_Student',name);fd.append('2_Class',cls_||'-');
-      fd.append('3_Submitted',nowCairo()+' (Cairo) – time taken '+minsTaken()+' min');
-      fd.append('4_Score',total+' / '+max+'  ('+pct+'% – '+grade_(pct)+')  + Writing 5 marks (teacher marks it)');
-      fd.append('5_Note','Full report attached as PDF');
-      fd.append('attachment',new File([pdf],fname.replace(/\.html$/,'.pdf'),{type:'application/pdf'}));
-      const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),40000);
-      const x=await fetch('https://formsubmit.co/ajax/'+TEACHER,{method:'POST',body:fd,headers:{Accept:'application/json'},signal:ctl.signal});
-      clearTimeout(tm);const j=await x.json();sent=x.ok&&(j.success===true||j.success==='true');
-      if(!sent)console.error('FormSubmit',j);
-    }catch(e){console.error('PDF/FormSubmit',e)}
-  }
   /* EmailJS: sends the FULL styled report inside the e-mail body. Fill the 3 values (from emailjs.com) */
   const EJ={service:'service_026dz0r',template:'template_3v3bp0o',key:'RAWKzqxu0SIDZdkvc'};
   if(EJ.service&&EJ.template&&EJ.key){
     for(let t=0;t<3&&!sent;t++){
       try{
         const x=await fetch('https://api.emailjs.com/api/v1.0/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service_id:EJ.service,template_id:EJ.template,user_id:EJ.key,template_params:{subject:subject,student:name,class:cls_||'-',score:total+' / '+max+' ('+pct+'%)',report_html:(t===0?emailBody(html):t===1?emailBody(html).replace(/ style="[^"]*"/g,'').replace(/<table>/g,'<table border="1" cellpadding="4" style="border-collapse:collapse">'):'<pre style="white-space:pre-wrap;font-family:Arial">'+esc(txt)+'</pre>')}})});
-        sent=x.ok;if(!x.ok)console.error('EmailJS',x.status,await x.text());
-      }catch(e){console.error('EmailJS',e)}
+        sent=x.ok;if(!x.ok)dbg('EmailJS: '+x.status+' '+await x.text());
+      }catch(e){dbg('EmailJS: '+(e&&e.message||e))}
       if(!sent)await new Promise(r=>setTimeout(r,2000));
     }
-  }
-  /* Web3Forms: paste the access key (sent to the teacher's e-mail by web3forms.com) between the quotes */
-  const W3KEY='';
-  if(W3KEY&&!sent){
-    for(let t=0;t<3&&!sent;t++){
-      try{
-        const x=await fetch('https://api.web3forms.com/submit',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({access_key:W3KEY,subject:subject,from_name:'End-of-Year Test',Student:name,Class:cls_||'-',Submitted:nowCairo()+' (Cairo) – time taken '+minsTaken()+' min',Score:total+' / '+max+'  ('+pct+'% – '+grade_(pct)+')  + Writing 5 marks (teacher marks it)',message:txt})});
-        const j=await x.json();sent=!!j.success;
-      }catch(e){}
-      if(!sent)await new Promise(r=>setTimeout(r,2000));
-    }
-  }
-  for(let attempt=0;attempt<3&&!sent;attempt++){
-    const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),25000);
-    try{
-      const fd=new FormData();
-      fd.append('_subject',subject);fd.append('_template','table');fd.append('_captcha','false');
-      fd.append('1_Student',name);fd.append('2_Class',cls_||'-');
-      fd.append('3_Submitted',nowCairo()+' (Cairo) – time taken '+minsTaken()+' min');
-      fd.append('4_Score',total+' / '+max+'  ('+pct+'% – '+grade_(pct)+')  + Writing 5 marks (teacher marks it)');
-      fd.append('5_By exercise',[1,2,3,4,5,6,7,8,9,10].map(e=>'Ex '+e+' ('+EXNAME[e]+'): '+(g.sub[e]||0)+'/'+EXMAX[e]).join('  |  '));
-      fd.append('6_Mistakes ('+(wr_.length+ww_.length)+')',txt.split('MISTAKES TO REVIEW')[1].split('\n\nWRITING')[0].replace(/^[^\n]*\n/,'')||'None – perfect!');
-      fd.append('7_Writing ('+words(text)+' words)',text||'(empty)');
-      fd.append('8_Full report',txt);
-      if(attempt===0)fd.append('attachment',new File([html],fname,{type:'text/html'}));
-      const x=await fetch('https://formsubmit.co/ajax/'+TEACHER,{method:'POST',body:fd,headers:{Accept:'application/json'},signal:ctl.signal});
-      const j=await x.json();sent=x.ok&&(j.success===true||j.success==='true');
-    }catch(e){}
-    clearTimeout(tm);
-    if(!sent)await new Promise(r=>setTimeout(r,2000));
   }
   if(!sent){
-    /* last resort: classic form post through a hidden frame (no CORS / origin limits) */
-    try{
-      const fr=$('iframe',{name:'mailfr'});fr.style.display='none';document.body.append(fr);
-      const f=$('form',{method:'POST',action:'https://formsubmit.co/'+TEACHER,target:'mailfr'});f.style.display='none';
-      const add=(k,v)=>{const i=$('input',{type:'hidden',name:k,value:v});f.append(i)};
-      add('_subject',subject);add('_template','table');add('_captcha','false');
-      add('1_Student',name);add('2_Class',cls_||'-');add('3_Submitted',nowCairo()+' (Cairo) – time taken '+minsTaken()+' min');
-      add('4_Score',total+' / '+max+'  ('+pct+'% – '+grade_(pct)+')  + Writing 5 marks (teacher marks it)');
-      add('8_Full report',txt);
-      document.body.append(f);f.submit();
-      await new Promise(r=>setTimeout(r,6000));
-    }catch(e){}
-    status.remove();
+    if(location.hash==='#debug'){status.textContent='DEBUG – not sent: '+errs.join(' | ')}else status.remove();
   }else status.textContent='✔ Your result was sent to your teacher automatically.';
 }
 </script>
